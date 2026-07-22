@@ -30,133 +30,20 @@ body {
     repeating-linear-gradient(-45deg, rgba(200, 160, 70, 0.05) 0 1px, transparent 1px 7px);
 }
 
-/* Hidden on screen, shown only during print */
-.print-only {
-  display: none;
-}
+/* =====================================================================
+   PRINT
+   ---------------------------------------------------------------------
+   Card sheets are NOT printed from HTML. Both the Download and Print
+   actions build an A4 PDF client-side (see src/lib/cards-pdf.ts) and send
+   that to the printer, because the page geometry is then baked into the
+   file rather than negotiated with the browsers print pipeline, which
+   rescales whenever it decides the document overflows.
 
-@page {
-  size: A4 portrait;
-  /*
-   * Asymmetric on purpose.  15 mm side margins make the printable width
-   * exactly 180 mm — the sheet's own width — so the cards are perfectly
-   * centred left-to-right with no slack to distribute.  5 mm top/bottom
-   * leaves 287 mm of height for a 281 mm sheet.
-   *
-   * Never let the printable area end up NARROWER than the sheet: Chrome
-   * shrink-to-fits the whole page when content overflows, which is what
-   * scaled every card to ~2/3.
-   */
-  margin: 5mm 15mm;
-}
+   All that is left here is hiding on-screen chrome if someone hits Ctrl+P.
+   ===================================================================== */
 
 @media print {
-  /*
-   * Force every element to render its CSS background-color / background-image.
-   * Without this, Chrome strips gradients (the blue header, gold banner) when
-   * "Background graphics" is unchecked in the print dialog.
-   */
-  * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
   .no-print {
     display: none !important;
-  }
-  .print-only {
-    display: block;
-  }
-
-  /*
-   * Pin every ancestor of the sheet to the sheet's own width (180 mm).
-   *
-   * `width: auto` is NOT safe here: Chrome does not lay print content out
-   * against the @page box, it lays it out at the VIEWPORT width (1280 px ≈
-   * 334 mm on a 1280 px window) and then scales the whole sheet down to fit
-   * the printable area — 200/334 ≈ 0.6, which shrank every card to ~2/3.
-   * An explicit 180 mm is <= the printable width at any Margins setting
-   * (200 mm at 5 mm margins, 210 mm at None), so nothing ever overflows and
-   * Chrome applies no scaling at all.
-   */
-  html,
-  body {
-    width: 180mm !important;
-    min-width: 0 !important;
-    max-width: 180mm !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #fff;
-  }
-
-  body > div {
-    display: block !important;
-    min-height: 0 !important;
-    width: 180mm !important;
-  }
-
-  main {
-    padding: 0 !important;
-    margin: 0 !important;
-    max-width: none !important;
-    width: 180mm !important;
-    flex: none !important;
-    display: block !important;
-  }
-
-  /*
-   * Kept in normal flow — `break-after: page` is unreliable on absolutely
-   * positioned subtrees, which silently collapsed multi-sheet jobs onto one
-   * page.
-   */
-  .print-only {
-    display: block;
-    width: 180mm;
-    margin: 0 auto;
-  }
-
-  /*
-   * One sheet of 10 cards.  Sized to the grid exactly (180 × 281 mm) and
-   * NOT to the full page — see the @page comment above.
-   */
-  .print-page {
-    width: 180mm;
-    margin: 0 auto;
-    break-after: page;
-    page-break-after: always;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-  .print-page:last-child {
-    break-after: auto;
-    page-break-after: auto;
-  }
-
-  /*
-   * 2 columns × 5 rows of 88 mm × 55 mm cards — the requested cut size.
-   * Card at PRINT_SCALE 0.38855: 856 × 0.38855 = 332.6 px = 88.0 mm
-   *                              535 × 0.38855 = 207.9 px = 55.0 mm
-   * Width : 2 × 88 + 4 mm col-gap   = 180 mm ≤ 200 mm ✓
-   * Height: 5 × 55 + 4 × 1.5 mm row = 281 mm ≤ 287 mm ✓
-   * Gaps are kept tight (4 mm / 1.5 mm) — enough to run a blade between
-   * cards without wasting sheet area.
-   */
-  .print-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 88mm);
-    column-gap: 4mm;
-    row-gap: 1.5mm;
-    justify-content: center;
-    align-content: start;
-    width: 180mm;
-  }
-
-  /* Each cell is exactly the cut size; card fills it edge to edge */
-  .print-card-cell {
-    width: 88mm;
-    height: 55mm;
-    overflow: hidden;
-    break-inside: avoid;
-    page-break-inside: avoid;
   }
 }

@@ -4,11 +4,13 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import QRCode from 'qrcode'
 import { getPrintCartData } from '@/app/admin/actions'
-import { CertificateCard, PRINT_SCALE } from '@/components/CertificateCard'
+import { CertificateCard } from '@/components/CertificateCard'
+import { CardsPdfActions } from '@/components/CardsPdfButton'
+import { CARDS_PER_SHEET } from '@/lib/cards-pdf'
 import { usePrintCart } from '@/lib/print-cart'
 import type { Batch, Certificate } from '@/lib/types'
 
-const PER_PAGE = 10
+const PER_PAGE = CARDS_PER_SHEET
 
 type CartRow = Certificate & { batches: Batch }
 
@@ -104,13 +106,20 @@ export function PrintCartView({ siteUrl }: { siteUrl: string }) {
             >
               Empty cart
             </button>
-            <button
-              onClick={() => window.print()}
+            <CardsPdfActions
               disabled={!qrsReady}
-              className="rounded-md bg-ink px-5 py-2.5 text-sm font-medium text-white transition hover:bg-ink-soft disabled:opacity-40"
-            >
-              Print {rows.length} card{rows.length !== 1 ? 's' : ''}
-            </button>
+              filename={`rgst-cards-${new Date().toISOString().slice(0, 10)}.pdf`}
+              items={rows.map((c) => ({
+                id: c.id,
+                qrDataUrl: qrs[c.id],
+                data: {
+                  ...c.batches,
+                  report_no: c.report_no,
+                  pin: c.pin,
+                  issued_on: c.issued_on,
+                },
+              }))}
+            />
           </div>
         )}
       </div>
@@ -206,24 +215,6 @@ export function PrintCartView({ siteUrl }: { siteUrl: string }) {
             </div>
           </div>
 
-          {/* ── Print-only sheets ── */}
-          <div className="print-only">
-            {Array.from({ length: pageCount }, (_, pageIdx) => (
-              <div key={pageIdx} className="print-page">
-                <div className="print-grid">
-                  {rows.slice(pageIdx * PER_PAGE, (pageIdx + 1) * PER_PAGE).map((c) => (
-                    <div key={c.id} className="print-card-cell">
-                      <CertificateCard
-                        scale={PRINT_SCALE}
-                        qrDataUrl={qrs[c.id]}
-                        data={{ ...c.batches, report_no: c.report_no, pin: c.pin, issued_on: c.issued_on }}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
         </>
       )}
     </div>

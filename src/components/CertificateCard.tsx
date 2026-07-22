@@ -2,19 +2,21 @@ import { Logo } from './Logo'
 import { CARD_FIELDS, type Batch } from '@/lib/types'
 
 /**
- * Natural render size in px.  The 856 : 535 ratio is exactly 88 : 55, so the
- * printed card lands on 8.8 cm × 5.5 cm with a single uniform scale factor
- * (see PRINT_SCALE) — no letterboxing, no distortion.
+ * Natural render size, at exactly 10 px per millimetre of finished card.
+ * 850 × 550 px therefore IS 85 mm × 55 mm — the ratio can never drift out of
+ * step with the print grid.
  */
-export const CARD_W = 856
-export const CARD_H = 535
+export const CARD_W = 850
+export const CARD_H = 550
 
 /**
- * 856 × 0.38855 = 332.6 px = 88.0 mm
- * 535 × 0.38855 = 207.9 px = 55.0 mm
- * (CSS px are 1/96 in during print, so mm = px / 96 × 25.4)
+ * Converts the 10 px/mm design space to CSS px, which are 1/96 in when
+ * printing:  (96 / 25.4) / 10 = 0.3779528
+ *
+ *   850 × 0.3779528 = 321.26 px = 85.00 mm
+ *   550 × 0.3779528 = 207.87 px = 55.00 mm
  */
-export const PRINT_SCALE = 0.38855
+export const PRINT_SCALE = 96 / 25.4 / 10
 
 export type CardData = Partial<Batch> & {
   report_no?: string

@@ -241,7 +241,7 @@ export default function NewCertificatePage() {
           {/* ---------------------------------------------- step 2: details */}
           {step === 2 && (
             <section>
-              <h2 className="font-display text-lg">2 · Gem details</h2>
+              <h2 className="font-display text-lg">2 · Gem details &amp; copies</h2>
               <p className="mt-1 text-sm text-ink/55">
                 Choosing a crystal fills in R.I., S.G. and hardness automatically.
               </p>
@@ -436,71 +436,64 @@ export default function NewCertificatePage() {
                 </div>
               </div>
 
-              <Nav
-                onBack={() => setStep(1)}
-                onNext={() => setStep(3)}
-                nextLabel="Copies →"
-                nextDisabled={!form.crystal_name.trim()}
-                hint={!form.crystal_name.trim() ? 'Crystal name is required' : undefined}
-              />
-            </section>
-          )}
+              {/* ------------------------------------------- copies */}
+              <div className="mt-8 border-t border-line pt-6">
+                <h3 className="font-display text-base">How many copies?</h3>
+                <p className="mt-1 text-sm text-ink/55">
+                  Every copy carries the same gem details but its own report
+                  number, PIN and QR code.
+                </p>
 
-          {/* ----------------------------------------------- step 3: copies */}
-          {step === 3 && (
-            <section>
-              <h2 className="font-display text-lg">3 · How many copies?</h2>
-              <p className="mt-1 text-sm text-ink/55">
-                Every copy carries the same gem details but its own report
-                number, PIN and QR code.
-              </p>
-
-              <div className="mt-6 flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setCopies((n) => Math.max(1, n - 1))}
-                  className="h-11 w-11 rounded-md border border-line text-lg transition hover:bg-paper"
-                >
-                  −
-                </button>
-                <input
-                  type="number"
-                  min={1}
-                  max={500}
-                  value={copies}
-                  onChange={(e) =>
-                    setCopies(Math.min(500, Math.max(1, Number(e.target.value) || 1)))
-                  }
-                  className="h-11 w-28 rounded-md border border-line text-center text-lg font-medium outline-none focus:border-gold"
-                />
-                <button
-                  type="button"
-                  onClick={() => setCopies((n) => Math.min(500, n + 1))}
-                  className="h-11 w-11 rounded-md border border-line text-lg transition hover:bg-paper"
-                >
-                  +
-                </button>
-                <span className="text-sm text-ink/55">certificates</span>
-              </div>
-
-              <div className="mt-5 flex gap-2">
-                {[5, 10, 25, 50, 100].map((n) => (
+                <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button
-                    key={n}
                     type="button"
-                    onClick={() => setCopies(n)}
-                    className="rounded-md border border-line px-3 py-1.5 text-sm transition hover:bg-paper"
+                    onClick={() => setCopies((n) => Math.max(1, n - 1))}
+                    className="h-11 w-11 rounded-md border border-line text-lg transition hover:bg-paper"
                   >
-                    {n}
+                    −
                   </button>
-                ))}
-              </div>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={copies}
+                    onChange={(e) =>
+                      setCopies(Math.min(500, Math.max(1, Number(e.target.value) || 1)))
+                    }
+                    className="h-11 w-28 rounded-md border border-line text-center text-lg font-medium outline-none focus:border-gold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setCopies((n) => Math.min(500, n + 1))}
+                    className="h-11 w-11 rounded-md border border-line text-lg transition hover:bg-paper"
+                  >
+                    +
+                  </button>
 
-              <div className="mt-7 rounded-lg bg-paper p-4 text-sm">
-                <div className="font-medium">{identification || '—'}</div>
-                <div className="mt-1 text-ink/60">
-                  {copies} certificate{copies > 1 ? 's' : ''} · {copies} unique QR
-                  code{copies > 1 ? 's' : ''} and PIN{copies > 1 ? 's' : ''}
+                  <div className="flex flex-wrap gap-2">
+                    {[5, 10, 25, 50, 100].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setCopies(n)}
+                        className={`rounded-md border px-3 py-1.5 text-sm transition ${
+                          copies === n
+                            ? 'border-gold bg-gold/10 font-medium'
+                            : 'border-line hover:bg-paper'
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-5 rounded-lg bg-paper p-4 text-sm">
+                  <div className="font-medium">{identification || '—'}</div>
+                  <div className="mt-1 text-ink/60">
+                    {copies} certificate{copies > 1 ? 's' : ''} · {copies} unique QR
+                    code{copies > 1 ? 's' : ''} and PIN{copies > 1 ? 's' : ''}
+                  </div>
                 </div>
               </div>
 
@@ -511,10 +504,15 @@ export default function NewCertificatePage() {
               )}
 
               <Nav
-                onBack={() => setStep(2)}
+                onBack={() => setStep(1)}
                 onNext={generate}
-                nextLabel={busy ? 'Generating…' : `Generate ${copies} certificate${copies > 1 ? 's' : ''}`}
-                nextDisabled={busy}
+                nextLabel={
+                  busy
+                    ? 'Generating…'
+                    : `Generate ${copies} certificate${copies > 1 ? 's' : ''}`
+                }
+                nextDisabled={busy || !form.crystal_name.trim()}
+                hint={!form.crystal_name.trim() ? 'Crystal name is required' : undefined}
               />
             </section>
           )}
@@ -578,7 +576,7 @@ function Field({
 }
 
 function Steps({ step }: { step: number }) {
-  const labels = ['Photograph', 'Gem details', 'Copies']
+  const labels = ['Photograph', 'Gem details & copies']
   return (
     <ol className="mt-4 flex items-center gap-2 text-sm">
       {labels.map((label, i) => {
