@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import QRCode from 'qrcode'
 import { createBatch, listCrystals, uploadGemImage, uploadShopLogo } from '@/app/admin/actions'
@@ -8,6 +9,7 @@ import { CrystalCombobox } from '@/components/CrystalCombobox'
 import { ImageCropper } from '@/components/ImageCropper'
 import { CertificateCard } from '@/components/CertificateCard'
 import { compressLogo } from '@/lib/compress-image'
+import { usePrintCart } from '@/lib/print-cart'
 import { COMMENT_TYPES, SHAPE_CUTS, type Crystal } from '@/lib/types'
 
 type Form = {
@@ -71,6 +73,9 @@ export default function NewCertificatePage() {
   const shopLogoRef = useRef<HTMLInputElement>(null)
 
   const [libraryError, setLibraryError] = useState<string | null>(null)
+  const [saved, setSaved] = useState<{ name: string; count: number } | null>(null)
+
+  const { add: addToCart, count: cartCount } = usePrintCart()
 
   useEffect(() => {
     listCrystals()
@@ -126,7 +131,13 @@ export default function NewCertificatePage() {
     setShopLogoPreviewUrl(URL.createObjectURL(slim))
   }
 
-  async function generate() {
+  /**
+   * Issues the batch. `then` decides what happens next:
+   *  - 'open'    — go to the new batch (the single-product flow)
+   *  - 'another' — drop the cards into the print cart and reset for the next
+   *                stone, so several products can be built up for one A4 sheet
+   */
+  async function generate(then: 'open' | 'another') {
     setBusy(true)
     setError(null)
     try {
@@ -144,23 +155,69 @@ export default function NewCertificatePage() {
         issued_via_logo = await uploadShopLogo(fd)
       }
 
-      const batchId = await createBatch(
+      const { batchId, certificateIds } = await createBatch(
         { ...form, identification, issued_via_logo },
         image_url,
         copies
       )
 
-      router.push(`/admin/batches/${batchId}`)
+      addToCart(certificateIds)
+
+      if (then === 'open') {
+        router.push(`/admin/batches/${batchId}`)
+        return
+      }
+
+      setSaved({ name: identification || form.crystal_name, count: certificateIds.length })
+      resetForNextStone()
+      setBusy(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong')
       setBusy(false)
     }
   }
 
+  /**
+   * Clears the stone-specific fields but keeps the retailer and the copy count,
+   * which are usually the same across a run of certificates.
+   */
+  function resetForNextStone() {
+    setForm((f) => ({
+      ...EMPTY,
+      issued_via_name: f.issued_via_name,
+    }))
+    setCroppedBlob(null)
+    setPreviewUrl(null)
+    setStep(1)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   return (
     <div>
       <h1 className="font-display text-2xl">New certificate</h1>
       <Steps step={step} />
+
+      {saved && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-green-300 bg-green-50 px-4 py-3 text-sm">
+          <span className="text-green-800">
+            Saved <strong>{saved.name}</strong> — {saved.count} card
+            {saved.count !== 1 ? 's' : ''} added to the print cart.
+          </span>
+          <Link
+            href="/admin/print"
+            className="rounded-md border border-green-300 bg-white px-3 py-1.5 text-xs font-medium text-green-800 transition hover:bg-green-100"
+          >
+            Print cart ({cartCount}) →
+          </Link>
+          <button
+            type="button"
+            onClick={() => setSaved(null)}
+            className="text-xs text-green-800/60 hover:text-green-800"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,1fr)_460px]">
         <div className="rounded-xl border border-line bg-white p-6">
@@ -506,17 +563,37 @@ export default function NewCertificatePage() {
                 </p>
               )}
 
-              <Nav
-                onBack={() => setStep(1)}
-                onNext={generate}
-                nextLabel={
-                  busy
-                    ? 'Generating…'
-                    : `Generate ${copies} certificate${copies > 1 ? 's' : ''}`
-                }
-                nextDisabled={busy || !form.crystal_name.trim()}
-                hint={!form.crystal_name.trim() ? 'Crystal name is required' : undefined}
-              />
+              <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-line pt-5">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="rounded-md border border-line px-4 py-2.5 text-sm transition hover:bg-paper"
+                >
+                  ← Back
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => generate('another')}
+                  disabled={busy || !form.crystal_name.trim()}
+                  className="rounded-md bg-ink px-5 py-2.5 text-sm font-medium text-white transition hover:bg-ink-soft disabled:opacity-40"
+                >
+                  {busy ? 'Saving…' : `Generate ${copies} + add another stone`}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => generate('open')}
+                  disabled={busy || !form.crystal_name.trim()}
+                  className="rounded-md border border-line bg-white px-4 py-2.5 text-sm transition hover:bg-paper disabled:opacity-40"
+                >
+                  Generate &amp; open batch
+                </button>
+
+                {!form.crystal_name.trim() && (
+                  <span className="text-xs text-ink/45">Crystal name is required</span>
+                )}
+              </div>
             </section>
           )}
         </div>

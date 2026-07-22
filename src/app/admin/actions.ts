@@ -93,7 +93,7 @@ export async function createBatch(
     .single()
   if (error) throw new Error(error.message)
 
-  const { error: mintErr } = await supabase.rpc('mint_certificates', {
+  const { data: minted, error: mintErr } = await supabase.rpc('mint_certificates', {
     p_batch_id: data.id,
     p_count: n,
   })
@@ -106,7 +106,13 @@ export async function createBatch(
   }
 
   revalidatePath('/admin')
-  return data.id as string
+
+  // The ids come back so the caller can drop the fresh cards straight into the
+  // print cart without a second round trip.
+  return {
+    batchId: data.id as string,
+    certificateIds: ((minted ?? []) as { id: string }[]).map((c) => c.id),
+  }
 }
 
 /** Mints additional certificates for an existing batch (same gem data, fresh report numbers). */
