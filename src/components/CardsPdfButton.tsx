@@ -56,22 +56,28 @@ export function CardsPdfActions({
     [items]
   )
 
-  // Swap remote gem photos / logos for data URLs so html-to-image never has to
-  // fetch anything per card.
-  const imageMap = useRef<Record<string, string>>({})
-  const [inlined, setInlined] = useState(false)
+  /**
+   * Remote gem photos / logos swapped for data URLs so html-to-image never has
+   * to fetch anything per card.
+   *
+   * Stored with the key they belong to, so "are these inlined yet" is derived
+   * rather than tracked in a second state that has to be reset in step.
+   */
+  const [inlinedImages, setInlinedImages] = useState<{
+    key: string
+    map: Record<string, string>
+  }>({ key: '', map: {} })
+
+  const inlined = inlinedImages.key === key
+  const imageMap = inlined ? inlinedImages.map : {}
 
   useEffect(() => {
-    let cancelled = false
-    setInlined(false)
     if (!items.length) return
+    let cancelled = false
     inlineImageMap(items.flatMap((i) => [i.data.image_url, i.data.issued_via_logo]))
-      .then((map) => {
-        if (cancelled) return
-        imageMap.current = map
-        setInlined(true)
-      })
-      .catch(() => !cancelled && setInlined(true)) // fall back to remote URLs
+      .then((map) => !cancelled && setInlinedImages({ key, map }))
+      // Fall back to the remote URLs rather than blocking the render.
+      .catch(() => !cancelled && setInlinedImages({ key, map: {} }))
     return () => {
       cancelled = true
     }
@@ -116,17 +122,20 @@ export function CardsPdfActions({
     []
   )
 
-  // Pre-render ahead of the click, once the browser is idle.
+  /**
+   * Pre-render ahead of the click.
+   *
+   * Started on the next tick rather than requestIdleCallback: this is the whole
+   * point of the screen, and waiting for idle meant a click that landed early
+   * still paid the full cost. rasteriseCards awaits between every card, so the
+   * UI keeps responding while it runs.
+   */
   useEffect(() => {
     setReady(cacheRef.current?.key === key)
     if (!inlined || !total || disabled || cacheRef.current?.key === key) return
 
     let cancelled = false
-    const idle =
-      window.requestIdleCallback?.(start, { timeout: 1500 }) ??
-      window.setTimeout(start, 300)
-
-    function start() {
+    const timer = window.setTimeout(() => {
       if (cancelled) return
       prepare()
         .then(() => !cancelled && setReady(true))
@@ -134,11 +143,11 @@ export function CardsPdfActions({
           /* surfaced on click instead */
         })
         .finally(() => !cancelled && setDone(0))
-    }
+    }, 0)
 
     return () => {
       cancelled = true
-      window.cancelIdleCallback?.(idle as number)
+      window.clearTimeout(timer)
     }
   }, [key, inlined, total, disabled, prepare])
 
@@ -208,10 +217,10 @@ export function CardsPdfActions({
               data={{
                 ...it.data,
                 image_url: it.data.image_url
-                  ? (imageMap.current[it.data.image_url] ?? it.data.image_url)
+                  ? (imageMap[it.data.image_url] ?? it.data.image_url)
                   : it.data.image_url,
                 issued_via_logo: it.data.issued_via_logo
-                  ? (imageMap.current[it.data.issued_via_logo] ??
+                  ? (imageMap[it.data.issued_via_logo] ??
                     it.data.issued_via_logo)
                   : it.data.issued_via_logo,
               }}
