@@ -1,8 +1,13 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CertificateCard, type CardData } from './CertificateCard'
-import { downloadCardsPdf, printCardsPdf } from '@/lib/cards-pdf'
+import {
+  inlineImageMap,
+  rasteriseCards,
+  savePdf,
+  printPdf,
+} from '@/lib/cards-pdf'
 
 export type PdfItem = {
   id: string
@@ -10,10 +15,15 @@ export type PdfItem = {
   qrDataUrl?: string | null
 }
 
+type Cache = { key: string; images: string[] }
+
 /**
- * Both actions produce the SAME PDF — one saves it, the other sends it to the
- * printer. Printing the generated PDF instead of the page's HTML is what keeps
- * the 85 × 55 mm layout intact.
+ * Download and Print both produce the same PDF; printing the generated file
+ * rather than the page's HTML is what keeps the 85 × 55 mm layout intact.
+ *
+ * Rasterising the cards is the slow part, so it runs in the background as soon
+ * as the cards are ready and the result is cached. By the time the admin
+ * clicks, there is usually nothing left to do but assemble the pages.
  *
  * The cards are rendered once, off-screen, at their natural 850 × 550 px size
  * so the rasteriser has full detail. They must stay laid out — `display: none`
@@ -29,27 +39,97 @@ export function CardsPdfActions({
   disabled?: boolean
 }) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const cacheRef = useRef<Cache | null>(null)
+  const runningRef = useRef<Promise<string[]> | null>(null)
+
   const [busy, setBusy] = useState<'print' | 'download' | null>(null)
   const [done, setDone] = useState(0)
+  const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const total = items.length
 
+  // Identity of the current card set — invalidates the cache when it changes.
+  const key = useMemo(
+    () => items.map((i) => `${i.id}:${i.qrDataUrl ? 1 : 0}`).join('|'),
+    [items]
+  )
+
+  // Swap remote gem photos / logos for data URLs so html-to-image never has to
+  // fetch anything per card.
+  const imageMap = useRef<Record<string, string>>({})
+  const [inlined, setInlined] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setInlined(false)
+    if (!items.length) return
+    inlineImageMap(items.flatMap((i) => [i.data.image_url, i.data.issued_via_logo]))
+      .then((map) => {
+        if (cancelled) return
+        imageMap.current = map
+        setInlined(true)
+      })
+      .catch(() => !cancelled && setInlined(true)) // fall back to remote URLs
+    return () => {
+      cancelled = true
+    }
+  }, [key, items])
+
+  const rasterise = useCallback(async (): Promise<string[]> => {
+    if (cacheRef.current?.key === key) return cacheRef.current.images
+    if (runningRef.current) return runningRef.current
+
+    const job = (async () => {
+      const nodes = Array.from(
+        hostRef.current?.querySelectorAll<HTMLElement>('[data-pdf-card]') ?? []
+      )
+      const images = await rasteriseCards(nodes, (n) => setDone(n))
+      cacheRef.current = { key, images }
+      return images
+    })()
+
+    runningRef.current = job
+    try {
+      return await job
+    } finally {
+      runningRef.current = null
+    }
+  }, [key])
+
+  // Pre-render ahead of the click, once the browser is idle.
+  useEffect(() => {
+    setReady(cacheRef.current?.key === key)
+    if (!inlined || !total || disabled || cacheRef.current?.key === key) return
+
+    let cancelled = false
+    const idle =
+      window.requestIdleCallback?.(start, { timeout: 1500 }) ??
+      window.setTimeout(start, 300)
+
+    function start() {
+      if (cancelled) return
+      rasterise()
+        .then(() => !cancelled && setReady(true))
+        .catch(() => {
+          /* surfaced on click instead */
+        })
+        .finally(() => !cancelled && setDone(0))
+    }
+
+    return () => {
+      cancelled = true
+      window.cancelIdleCallback?.(idle as number)
+    }
+  }, [key, inlined, total, disabled, rasterise])
+
   async function run(mode: 'print' | 'download') {
-    if (!hostRef.current) return
     setBusy(mode)
     setError(null)
-    setDone(0)
     try {
-      const nodes = Array.from(
-        hostRef.current.querySelectorAll<HTMLElement>('[data-pdf-card]')
-      )
-      const onProgress = (n: number) => setDone(n)
-      if (mode === 'download') {
-        await downloadCardsPdf(nodes, filename, onProgress)
-      } else {
-        await printCardsPdf(nodes, onProgress)
-      }
+      const images = await rasterise()
+      if (mode === 'download') savePdf(images, filename)
+      else printPdf(images)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not build the PDF')
     } finally {
@@ -59,13 +139,15 @@ export function CardsPdfActions({
   }
 
   const label = (mode: 'print' | 'download', idle: string) =>
-    busy === mode ? `Building… ${done}/${total}` : idle
+    busy === mode ? (done ? `Building… ${done}/${total}` : 'Building…') : idle
+
+  const blocked = disabled || busy !== null || total === 0
 
   return (
     <>
       <button
         onClick={() => run('download')}
-        disabled={disabled || busy !== null || total === 0}
+        disabled={blocked}
         className="rounded-md border border-line bg-white px-5 py-2.5 text-sm transition hover:bg-paper disabled:opacity-40"
       >
         {label('download', `Download PDF (${total})`)}
@@ -73,12 +155,17 @@ export function CardsPdfActions({
 
       <button
         onClick={() => run('print')}
-        disabled={disabled || busy !== null || total === 0}
+        disabled={blocked}
         className="rounded-md bg-ink px-5 py-2.5 text-sm font-medium text-white transition hover:bg-ink-soft disabled:opacity-40"
       >
         {label('print', `Print ${total} card${total !== 1 ? 's' : ''}`)}
       </button>
 
+      {!busy && total > 0 && (
+        <span className="text-xs text-ink/45">
+          {ready ? 'Ready to print' : 'Preparing…'}
+        </span>
+      )}
       {error && <span className="text-xs text-red-600">{error}</span>}
 
       {/* Off-screen full-size render source for the rasteriser. */}
@@ -96,7 +183,20 @@ export function CardsPdfActions({
       >
         {items.map((it) => (
           <div key={it.id} data-pdf-card>
-            <CertificateCard scale={1} qrDataUrl={it.qrDataUrl} data={it.data} />
+            <CertificateCard
+              scale={1}
+              qrDataUrl={it.qrDataUrl}
+              data={{
+                ...it.data,
+                image_url: it.data.image_url
+                  ? (imageMap.current[it.data.image_url] ?? it.data.image_url)
+                  : it.data.image_url,
+                issued_via_logo: it.data.issued_via_logo
+                  ? (imageMap.current[it.data.issued_via_logo] ??
+                    it.data.issued_via_logo)
+                  : it.data.issued_via_logo,
+              }}
+            />
           </div>
         ))}
       </div>

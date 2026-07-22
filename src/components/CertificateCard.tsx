@@ -33,10 +33,27 @@ export function CertificateCard({
   qrDataUrl?: string | null
   scale?: number
 }) {
-  const rows = CARD_FIELDS.filter(({ key }) => {
+  const rows: { label: string; value: string }[] = CARD_FIELDS.filter(({ key }) => {
     const v = data[key]
     return v !== null && v !== undefined && String(v).trim() !== ''
-  })
+  }).map(({ key, label }) => ({ label, value: String(data[key]) }))
+
+  if (data.issued_via_name?.trim()) {
+    rows.push({ label: 'Issued Via', value: data.issued_via_name.trim() })
+  }
+
+  /**
+   * A card normally carries 8-10 rows, and the type is sized for that. The
+   * occasional fully-populated stone would overflow 55 mm at that size, so
+   * those step down a notch rather than getting clipped by the card's
+   * overflow:hidden.
+   */
+  const t =
+    rows.length <= 10
+      ? { value: 21, label: 19, gap: 2, lead: 1.18 }
+      : rows.length <= 12
+        ? { value: 18, label: 16.5, gap: 1.5, lead: 1.15 }
+        : { value: 16, label: 15, gap: 1, lead: 1.12 }
 
   return (
     <div
@@ -62,13 +79,13 @@ export function CertificateCard({
 
         {/* ── Header ── */}
         <div
-          className="relative z-10 flex items-center gap-4 px-8 pb-4 pt-6 text-white"
+          className="relative z-10 flex items-center gap-4 px-8 pb-3.5 pt-5 text-white"
           style={{ background: 'linear-gradient(120deg, #0b1b2b 0%, #16304a 55%, #0b1b2b 100%)' }}
         >
           <Logo size={52} className="text-gold" />
           <div>
             <div className="font-display text-[34px] leading-none tracking-[0.18em]">R.G.S.T</div>
-            <div className="mt-1.5 text-[10px] tracking-[0.32em] text-gold-soft">
+            <div className="mt-1.5 text-[12px] tracking-[0.28em] text-gold-soft">
               REAL GEM STONE TESTING LAB
             </div>
           </div>
@@ -88,10 +105,10 @@ export function CertificateCard({
 
           <div className="my-1 self-stretch w-px bg-gold/25" />
           <div className="pl-2 text-right">
-            <div className="font-display text-[14px] leading-snug tracking-[0.14em] text-gold">
+            <div className="font-display text-[16px] leading-snug tracking-[0.14em] text-gold">
               CERTIFICATE OF<br />AUTHENTICITY
             </div>
-            <div className="mt-2 text-[8px] tracking-[0.22em] text-white/40">realgemstestinglab.in</div>
+            <div className="mt-2 text-[10px] tracking-[0.2em] text-white/45">realgemstestinglab.in</div>
           </div>
         </div>
 
@@ -115,38 +132,34 @@ export function CertificateCard({
             </div>
 
             {/* Gem property rows */}
-            <dl className="mt-3 grid grid-cols-[130px_1fr] gap-x-2 gap-y-[5px] text-[12.5px] leading-tight">
-              {rows.map(({ key, label }) => {
-                const val = data[key]
-                return (
-                  <div key={key} className="contents">
-                    <dt className="text-[11.5px] tracking-wide text-ink/45">{label}</dt>
-                    <dd className="font-medium">
-                      <span className="mr-1 text-[10px] text-gold/50">›</span>
-                      {String(val)}
-                    </dd>
-                  </div>
-                )
-              })}
-              {data.issued_via_name?.trim() && (
-                <div className="contents">
-                  <dt className="text-[11.5px] tracking-wide text-ink/45">Issued Via</dt>
-                  <dd className="font-medium">
-                    <span className="mr-1 text-[10px] text-gold/50">›</span>
-                    {data.issued_via_name}
+            <dl
+              className="mt-2 grid grid-cols-[186px_1fr] gap-x-2"
+              style={{ rowGap: t.gap, fontSize: t.value, lineHeight: t.lead }}
+            >
+              {rows.map(({ label, value }) => (
+                <div key={label} className="contents">
+                  <dt
+                    className="tracking-wide text-ink/50"
+                    style={{ fontSize: t.label }}
+                  >
+                    {label}
+                  </dt>
+                  <dd className="font-semibold">
+                    <span className="mr-1 text-[12px] text-gold/50">›</span>
+                    {value}
                   </dd>
                 </div>
-              )}
+              ))}
             </dl>
 
           </div>
 
           {/* Right column: QR → image → verified seal */}
           <div
-            className="flex w-[190px] shrink-0 flex-col items-center pb-3 pl-3 pr-5 pt-3"
+            className="flex w-[178px] shrink-0 flex-col items-center pb-2 pl-2.5 pr-4 pt-3"
             style={{ borderLeft: '1px solid rgba(226,221,210,0.6)' }}
           >
-            <div className="mb-1.5 text-[7.5px] font-semibold tracking-[0.24em] text-gold">
+            <div className="mb-1.5 text-[10px] font-semibold tracking-[0.2em] text-gold">
               ◆ SCAN TO VERIFY ◆
             </div>
 
@@ -184,22 +197,22 @@ export function CertificateCard({
             </div>
 
             {/* Verified seal — bottom of right column */}
-            <div className="mt-2">
+            <div className="mt-1.5">
               <VerifiedSeal />
             </div>
           </div>
         </div>
 
         {/* ── Identification banner ── */}
-        <div className="relative z-10 mx-8 mb-1 mt-2">
+        <div className="relative z-10 mx-8 mb-1 mt-1.5">
           <div
-            className="px-4 py-[7px] text-center"
+            className="px-4 py-[6px] text-center"
             style={{
               background:
                 'linear-gradient(90deg, #9a7222 0%, #c8a046 25%, #ead490 50%, #c8a046 75%, #9a7222 100%)',
             }}
           >
-            <div className="font-display text-[15px] font-bold tracking-[0.12em] text-ink">
+            <div className="font-display text-[24px] font-bold tracking-[0.1em] text-ink">
               {data.identification?.toUpperCase() ||
                 [data.comment_type?.toUpperCase(), data.crystal_name?.toUpperCase()]
                   .filter(Boolean)
@@ -210,8 +223,8 @@ export function CertificateCard({
         </div>
 
         {/* ── Footer ── */}
-        <div className="relative z-10 px-8 pb-4 pt-1">
-          <p className="text-[7.5px] leading-snug text-ink/42" style={{ maxWidth: 560 }}>
+        <div className="relative z-10 px-8 pb-3 pt-1">
+          <p className="text-[11px] leading-snug text-ink/45" style={{ maxWidth: 620 }}>
             This report refers only to the item described above at the time of examination.
             This is not an appraisal of value. Terms &amp; conditions apply.
             Verify authenticity online at realgemstestinglab.in
@@ -259,8 +272,8 @@ function VerifiedSeal() {
 function Meta({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-[7px] tracking-[0.2em] text-ink/40">{label}</div>
-      <div className="font-mono text-[13px] font-bold tracking-wider">{value}</div>
+      <div className="text-[11px] tracking-[0.2em] text-ink/45">{label}</div>
+      <div className="font-mono text-[24px] font-bold tracking-wider">{value}</div>
     </div>
   )
 }
