@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import QRCode from 'qrcode'
 import { createBatch, listCrystals, uploadGemImage, uploadShopLogo } from '@/app/admin/actions'
@@ -51,6 +50,27 @@ const EMPTY: Form = {
   issued_via_name: '',
 }
 
+/**
+ * A stone queued for this session but NOT yet written to the database.
+ *
+ * Certificates are minted with permanent report numbers, so a typo caught on
+ * the second stone would otherwise mean editing an already-issued batch.
+ * Drafts stay client-side until "Generate all", which is the single point where
+ * anything is committed.
+ *
+ * Blobs cannot be serialised to localStorage, so these live in memory only —
+ * hence the unload guard below.
+ */
+type Draft = {
+  id: string
+  form: Form
+  copies: number
+  croppedBlob: Blob | null
+  previewUrl: string | null
+  shopLogoFile: File | null
+  shopLogoPreviewUrl: string | null
+}
+
 export default function NewCertificatePage() {
   const router = useRouter()
 
@@ -71,12 +91,24 @@ export default function NewCertificatePage() {
   const [shopLogoFile, setShopLogoFile] = useState<File | null>(null)
   const [shopLogoPreviewUrl, setShopLogoPreviewUrl] = useState<string | null>(null)
   const shopLogoRef = useRef<HTMLInputElement>(null)
-  const uploadedLogo = useRef<{ file: File; url: string } | null>(null)
+  // Same logo file across several stones uploads once, not once per batch.
+  const uploadedLogos = useRef(new Map<File, string>())
 
   const [libraryError, setLibraryError] = useState<string | null>(null)
-  const [saved, setSaved] = useState<{ name: string; count: number } | null>(null)
 
-  const { add: addToCart, count: cartCount } = usePrintCart()
+  const [drafts, setDrafts] = useState<Draft[]>([])
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [progress, setProgress] = useState<string | null>(null)
+
+  const { add: addToCart } = usePrintCart()
+
+  // Drafts are in-memory only; a refresh would silently lose the queue.
+  useEffect(() => {
+    if (!drafts.length) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [drafts.length])
 
   useEffect(() => {
     listCrystals()
@@ -132,56 +164,132 @@ export default function NewCertificatePage() {
     setShopLogoPreviewUrl(URL.createObjectURL(slim))
   }
 
+  const canQueue = form.crystal_name.trim().length > 0
+
+  /** Queues the stone on screen. Nothing is written to the database here. */
+  function queueStone() {
+    if (!canQueue) return
+    const draft: Draft = {
+      id: editingId ?? crypto.randomUUID(),
+      form: { ...form },
+      copies,
+      croppedBlob,
+      previewUrl,
+      shopLogoFile,
+      shopLogoPreviewUrl,
+    }
+
+    setDrafts((list) =>
+      editingId ? list.map((d) => (d.id === editingId ? draft : d)) : [...list, draft]
+    )
+    setEditingId(null)
+    resetForNextStone()
+  }
+
+  /** Pulls a queued stone back into the form for correction. */
+  function editDraft(id: string) {
+    const d = drafts.find((x) => x.id === id)
+    if (!d) return
+
+    // Hand the blobs back to the form; the draft keeps its slot until re-saved.
+    setForm(d.form)
+    setCopies(d.copies)
+    setCroppedBlob(d.croppedBlob)
+    setPreviewUrl(d.previewUrl)
+    setRawSrc(null)
+    setShopLogoFile(d.shopLogoFile)
+    setShopLogoPreviewUrl(d.shopLogoPreviewUrl)
+    setEditingId(id)
+    setStep(2)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function removeDraft(id: string) {
+    setDrafts((list) => list.filter((d) => d.id !== id))
+    if (editingId === id) {
+      setEditingId(null)
+      resetForNextStone()
+    }
+  }
+
+  /** Uploads a draft's images, reusing an already-uploaded logo where possible. */
+  async function uploadFor(d: Draft) {
+    let image_url: string | null = null
+    if (d.croppedBlob) {
+      const fd = new FormData()
+      fd.append('file', d.croppedBlob, 'gem.jpg')
+      image_url = await uploadGemImage(fd)
+    }
+
+    let issued_via_logo = ''
+    if (d.shopLogoFile) {
+      const cached = uploadedLogos.current.get(d.shopLogoFile)
+      if (cached) {
+        issued_via_logo = cached
+      } else {
+        const fd = new FormData()
+        fd.append('file', d.shopLogoFile, d.shopLogoFile.name)
+        issued_via_logo = await uploadShopLogo(fd)
+        uploadedLogos.current.set(d.shopLogoFile, issued_via_logo)
+      }
+    }
+
+    return { image_url, issued_via_logo }
+  }
+
   /**
-   * Issues the batch. `then` decides what happens next:
-   *  - 'open'    — go to the new batch (the single-product flow)
-   *  - 'another' — drop the cards into the print cart and reset for the next
-   *                stone, so several products can be built up for one A4 sheet
+   * The only place anything is committed. Every queued stone (plus whatever is
+   * currently in the form, if it is complete) becomes a batch, and all the new
+   * cards go into the print cart together.
    */
-  async function generate(then: 'open' | 'another') {
+  async function generateAll() {
+    const pending = [...drafts]
+    if (canQueue) {
+      pending.push({
+        id: editingId ?? 'current',
+        form: { ...form },
+        copies,
+        croppedBlob,
+        previewUrl,
+        shopLogoFile,
+        shopLogoPreviewUrl,
+      })
+    }
+    if (!pending.length) return
+
     setBusy(true)
     setError(null)
+    const created: string[] = []
+    let lastBatchId = ''
+
     try {
-      let image_url: string | null = null
-      if (croppedBlob) {
-        const fd = new FormData()
-        fd.append('file', croppedBlob, 'gem.jpg')
-        image_url = await uploadGemImage(fd)
+      for (const [i, d] of pending.entries()) {
+        const name =
+          d.form.identification ||
+          [d.form.comment_type, d.form.crystal_name].filter(Boolean).join(' ')
+        setProgress(`Saving ${i + 1} of ${pending.length} — ${name}`)
+
+        const { image_url, issued_via_logo } = await uploadFor(d)
+        const { batchId, certificateIds } = await createBatch(
+          { ...d.form, identification: name, issued_via_logo },
+          image_url,
+          d.copies
+        )
+        created.push(...certificateIds)
+        lastBatchId = batchId
       }
 
-      // The retailer carries over between stones, so the same logo would
-      // otherwise be re-uploaded — a fresh storage object per batch.
-      let issued_via_logo = ''
-      if (shopLogoFile) {
-        if (uploadedLogo.current?.file === shopLogoFile) {
-          issued_via_logo = uploadedLogo.current.url
-        } else {
-          const fd = new FormData()
-          fd.append('file', shopLogoFile, shopLogoFile.name)
-          issued_via_logo = await uploadShopLogo(fd)
-          uploadedLogo.current = { file: shopLogoFile, url: issued_via_logo }
-        }
-      }
-
-      const { batchId, certificateIds } = await createBatch(
-        { ...form, identification, issued_via_logo },
-        image_url,
-        copies
-      )
-
-      addToCart(certificateIds)
-
-      if (then === 'open') {
-        router.push(`/admin/batches/${batchId}`)
-        return
-      }
-
-      setSaved({ name: identification || form.crystal_name, count: certificateIds.length })
-      resetForNextStone()
-      setBusy(false)
+      addToCart(created)
+      setDrafts([])
+      router.push(pending.length === 1 ? `/admin/batches/${lastBatchId}` : '/admin/print')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong')
+      setError(
+        `${e instanceof Error ? e.message : 'Something went wrong'}${
+          created.length ? ` — ${created.length} card(s) were already created.` : ''
+        }`
+      )
       setBusy(false)
+      setProgress(null)
     }
   }
 
@@ -196,9 +304,9 @@ export default function NewCertificatePage() {
     }))
 
     // rawSrc is what the cropper renders from — leaving it set re-opens the
-    // previous stone's photo on the upload step.
+    // previous stone's photo on the upload step. previewUrl is NOT revoked:
+    // the queued draft still uses it for its thumbnail.
     if (rawSrc) URL.revokeObjectURL(rawSrc)
-    if (previewUrl) URL.revokeObjectURL(previewUrl)
     setRawSrc(null)
     setCroppedBlob(null)
     setPreviewUrl(null)
@@ -215,25 +323,62 @@ export default function NewCertificatePage() {
       <h1 className="font-display text-2xl">New certificate</h1>
       <Steps step={step} />
 
-      {saved && (
-        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-green-300 bg-green-50 px-4 py-3 text-sm">
-          <span className="text-green-800">
-            Saved <strong>{saved.name}</strong> — {saved.count} card
-            {saved.count !== 1 ? 's' : ''} added to the print cart.
-          </span>
-          <Link
-            href="/admin/print"
-            className="rounded-md border border-green-300 bg-white px-3 py-1.5 text-xs font-medium text-green-800 transition hover:bg-green-100"
-          >
-            Print cart ({cartCount}) →
-          </Link>
-          <button
-            type="button"
-            onClick={() => setSaved(null)}
-            className="text-xs text-green-800/60 hover:text-green-800"
-          >
-            Dismiss
-          </button>
+      {drafts.length > 0 && (
+        <div className="mt-4 rounded-xl border border-gold/40 bg-gold/5 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xs font-medium tracking-[0.16em] text-ink/60">
+              STONES IN THIS RUN — {drafts.length} stone
+              {drafts.length !== 1 ? 's' : ''} ·{' '}
+              {drafts.reduce((n, d) => n + d.copies, 0)} card
+              {drafts.reduce((n, d) => n + d.copies, 0) !== 1 ? 's' : ''}
+            </h2>
+            <span className="text-xs text-ink/45">
+              Nothing is saved until you press Generate all
+            </span>
+          </div>
+
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {drafts.map((d) => {
+              const name =
+                d.form.identification ||
+                [d.form.comment_type, d.form.crystal_name].filter(Boolean).join(' ')
+              const active = editingId === d.id
+              return (
+                <li
+                  key={d.id}
+                  className={`flex items-center gap-3 rounded-lg border bg-white px-3 py-2 ${
+                    active ? 'border-gold ring-2 ring-gold/25' : 'border-line'
+                  }`}
+                >
+                  {d.previewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={d.previewUrl} alt="" className="h-9 w-9 rounded object-cover" />
+                  ) : (
+                    <div className="h-9 w-9 rounded bg-line" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{name}</div>
+                    <div className="text-xs text-ink/50">{d.copies} cards</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => editDraft(d.id)}
+                    className="rounded border border-line px-2 py-1 text-xs transition hover:bg-paper"
+                  >
+                    {active ? 'Editing…' : 'Edit'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeDraft(d.id)}
+                    title="Remove from run"
+                    className="text-sm text-ink/35 transition hover:text-red-600"
+                  >
+                    ×
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
         </div>
       )}
 
@@ -592,24 +737,33 @@ export default function NewCertificatePage() {
 
                 <button
                   type="button"
-                  onClick={() => generate('another')}
-                  disabled={busy || !form.crystal_name.trim()}
-                  className="rounded-md bg-ink px-5 py-2.5 text-sm font-medium text-white transition hover:bg-ink-soft disabled:opacity-40"
+                  onClick={queueStone}
+                  disabled={busy || !canQueue}
+                  className="rounded-md border border-line bg-white px-4 py-2.5 text-sm font-medium transition hover:border-gold hover:bg-paper disabled:opacity-40"
                 >
-                  {busy ? 'Saving…' : `Generate ${copies} + add another stone`}
+                  {editingId ? 'Save changes' : '+ Add stone to this run'}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => generate('open')}
-                  disabled={busy || !form.crystal_name.trim()}
-                  className="rounded-md border border-line bg-white px-4 py-2.5 text-sm transition hover:bg-paper disabled:opacity-40"
+                  onClick={generateAll}
+                  disabled={busy || (!canQueue && drafts.length === 0)}
+                  className="rounded-md bg-ink px-5 py-2.5 text-sm font-medium text-white transition hover:bg-ink-soft disabled:opacity-40"
                 >
-                  Generate &amp; open batch
+                  {busy
+                    ? (progress ?? 'Saving…')
+                    : `Generate all (${drafts.length + (canQueue ? 1 : 0)} stone${
+                        drafts.length + (canQueue ? 1 : 0) !== 1 ? 's' : ''
+                      }, ${drafts.reduce((n, d) => n + d.copies, 0) + (canQueue ? copies : 0)} cards)`}
                 </button>
 
-                {!form.crystal_name.trim() && (
+                {!canQueue && drafts.length === 0 && (
                   <span className="text-xs text-ink/45">Crystal name is required</span>
+                )}
+                {!canQueue && drafts.length > 0 && (
+                  <span className="text-xs text-ink/45">
+                    Fill this stone in, or press Generate all to commit the {drafts.length} queued
+                  </span>
                 )}
               </div>
             </section>

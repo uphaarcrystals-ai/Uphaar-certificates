@@ -72,9 +72,7 @@ export function CertificateCard({
         {/* Borders */}
         <div className="pointer-events-none absolute inset-0 z-20 border-[6px] border-gold" />
         <div className="pointer-events-none absolute inset-[14px] z-20 border border-gold/35" />
-        {(['tl', 'tr', 'bl', 'br'] as const).map((p) => (
-          <CornerDiamond key={p} pos={p} />
-        ))}
+        <CornerDiamonds />
         <div className="security-weave pointer-events-none absolute inset-0 z-0" />
 
         {/* ── Header ── */}
@@ -136,8 +134,10 @@ export function CertificateCard({
               className="mt-2 grid grid-cols-[186px_1fr] gap-x-2"
               style={{ rowGap: t.gap, fontSize: t.value, lineHeight: t.lead }}
             >
+              {/* Fragment, not a display:contents div — one less node per row
+                  for the rasteriser to clone and re-style. */}
               {rows.map(({ label, value }) => (
-                <div key={label} className="contents">
+                <Fragment key={label}>
                   <dt
                     className="tracking-wide text-ink/50"
                     style={{ fontSize: t.label }}
@@ -148,7 +148,7 @@ export function CertificateCard({
                     <span className="mr-1 text-[12px] text-gold/50">›</span>
                     {value}
                   </dd>
-                </div>
+                </Fragment>
               ))}
             </dl>
 
@@ -234,24 +234,36 @@ export function CertificateCard({
   )
 }
 
-function CornerDiamond({ pos }: { pos: 'tl' | 'tr' | 'bl' | 'br' }) {
-  const style: React.CSSProperties = {
-    position: 'absolute',
-    width: 9,
-    height: 9,
-    zIndex: 21,
-    pointerEvents: 'none',
-    top: pos.startsWith('t') ? 10 : undefined,
-    bottom: pos.startsWith('b') ? 10 : undefined,
-    left: pos.endsWith('l') ? 10 : undefined,
-    right: pos.endsWith('r') ? 10 : undefined,
-  }
+/**
+ * All four corner diamonds in one SVG.
+ *
+ * Node count is what drives rasterisation cost — html-to-image clones every
+ * element and copies its full computed style — so this is one element plus four
+ * polygons instead of four wrapper divs each holding their own SVG.
+ */
+function CornerDiamonds() {
+  const inset = 10
+  const s = 9
+  const pts = (x: number, y: number) =>
+    `${x + s / 2},${y} ${x + s},${y + s / 2} ${x + s / 2},${y + s} ${x},${y + s / 2}`
+
   return (
-    <div style={style}>
-      <svg width="9" height="9" viewBox="0 0 9 9" xmlns="http://www.w3.org/2000/svg">
-        <polygon points="4.5,0 9,4.5 4.5,9 0,4.5" fill="#c8a046" opacity="0.65" />
-      </svg>
-    </div>
+    <svg
+      className="pointer-events-none absolute inset-0 z-21"
+      width={CARD_W}
+      height={CARD_H}
+      viewBox={`0 0 ${CARD_W} ${CARD_H}`}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      {[
+        [inset, inset],
+        [CARD_W - inset - s, inset],
+        [inset, CARD_H - inset - s],
+        [CARD_W - inset - s, CARD_H - inset - s],
+      ].map(([x, y]) => (
+        <polygon key={`${x}-${y}`} points={pts(x, y)} fill="#c8a046" opacity="0.65" />
+      ))}
+    </svg>
   )
 }
 

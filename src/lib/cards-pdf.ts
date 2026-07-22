@@ -29,6 +29,18 @@ const marginY = (SHEET.pageH - gridH) / 2
 /** How many cards are rasterised at once. */
 const CONCURRENCY = 4
 
+/**
+ * Raster resolution, as a multiple of the 850 px design width.
+ *
+ *   1.5 -> 1275 px across 85 mm = 381 dpi
+ *
+ * 300 dpi is the standard for card stock, so this keeps a comfortable margin
+ * while cutting the pixels the browser has to lay out, paint and encode by
+ * ~44% against the old 2.0. Measured PNG encode alone: 25 ms/card at 2.0
+ * versus 20 ms at 1.5, and the rasterisation it feeds is the larger cost.
+ */
+const PIXEL_RATIO = 1.5
+
 type Progress = (done: number, total: number) => void
 
 /**
@@ -92,7 +104,7 @@ export async function rasteriseCards(
       const i = next++
       if (i >= nodes.length) return
       out[i] = await toPng(nodes[i], {
-        pixelRatio: 2, // 850 px card -> 1700 px across 85 mm ≈ 500 dpi
+        pixelRatio: PIXEL_RATIO,
         skipFonts: true,
         backgroundColor: '#ffffff',
       })
