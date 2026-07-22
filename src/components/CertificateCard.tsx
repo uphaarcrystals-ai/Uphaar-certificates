@@ -108,7 +108,7 @@ export function CertificateCard({
             <div className="font-display text-[16px] font-bold leading-snug tracking-[0.14em] text-gold">
               CERTIFICATE OF<br />AUTHENTICITY
             </div>
-            <div className="mt-2 text-[10px] font-bold tracking-[0.2em] text-white/70">realgemstestinglab.in</div>
+            <div className="mt-2 text-[11px] font-bold tracking-[0.16em] text-white">realgemstestinglab.in</div>
           </div>
         </div>
 
@@ -255,15 +255,31 @@ function CornerDiamond({ pos }: { pos: 'tl' | 'tr' | 'bl' | 'br' }) {
   )
 }
 
+/** Green verification tick with the word VERIFIED beneath it. */
 function VerifiedSeal() {
   return (
     <svg width="62" height="62" viewBox="0 0 62 62" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="31" cy="31" r="29" fill="rgba(200,160,70,0.06)" stroke="#c8a046" strokeWidth="1.5" />
-      <circle cx="31" cy="31" r="23" fill="none" stroke="#c8a046" strokeWidth="0.75" strokeDasharray="2 2.5" />
-      <text x="31" y="18" textAnchor="middle" fontSize="5.8" fill="#c8a046" letterSpacing="1.8" fontFamily="Arial,sans-serif" fontWeight="bold">VERIFIED</text>
-      <text x="31" y="46" textAnchor="middle" fontSize="5" fill="#c8a046" letterSpacing="1.4" fontFamily="Arial,sans-serif">BY EXPERTS</text>
-      <text x="31" y="35" textAnchor="middle" fontSize="13" fill="#c8a046" fontFamily="serif">✦</text>
-      <text x="31" y="57" textAnchor="middle" fontSize="3.8" fill="rgba(200,160,70,0.55)" letterSpacing="2.5" fontFamily="Arial,sans-serif">R.G.S.T</text>
+      <circle cx="31" cy="26" r="17" fill="#1a8a4a" />
+      <path
+        d="M22.5 26.5 L28.5 32.5 L39.5 20.5"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="4.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <text
+        x="31"
+        y="54"
+        textAnchor="middle"
+        fontSize="8.5"
+        fill="#1a8a4a"
+        letterSpacing="1.2"
+        fontFamily="Arial,sans-serif"
+        fontWeight="bold"
+      >
+        VERIFIED
+      </text>
     </svg>
   )
 }

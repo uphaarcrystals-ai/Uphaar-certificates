@@ -71,6 +71,7 @@ export default function NewCertificatePage() {
   const [shopLogoFile, setShopLogoFile] = useState<File | null>(null)
   const [shopLogoPreviewUrl, setShopLogoPreviewUrl] = useState<string | null>(null)
   const shopLogoRef = useRef<HTMLInputElement>(null)
+  const uploadedLogo = useRef<{ file: File; url: string } | null>(null)
 
   const [libraryError, setLibraryError] = useState<string | null>(null)
   const [saved, setSaved] = useState<{ name: string; count: number } | null>(null)
@@ -148,11 +149,18 @@ export default function NewCertificatePage() {
         image_url = await uploadGemImage(fd)
       }
 
+      // The retailer carries over between stones, so the same logo would
+      // otherwise be re-uploaded — a fresh storage object per batch.
       let issued_via_logo = ''
       if (shopLogoFile) {
-        const fd = new FormData()
-        fd.append('file', shopLogoFile, shopLogoFile.name)
-        issued_via_logo = await uploadShopLogo(fd)
+        if (uploadedLogo.current?.file === shopLogoFile) {
+          issued_via_logo = uploadedLogo.current.url
+        } else {
+          const fd = new FormData()
+          fd.append('file', shopLogoFile, shopLogoFile.name)
+          issued_via_logo = await uploadShopLogo(fd)
+          uploadedLogo.current = { file: shopLogoFile, url: issued_via_logo }
+        }
       }
 
       const { batchId, certificateIds } = await createBatch(
@@ -186,8 +194,18 @@ export default function NewCertificatePage() {
       ...EMPTY,
       issued_via_name: f.issued_via_name,
     }))
+
+    // rawSrc is what the cropper renders from — leaving it set re-opens the
+    // previous stone's photo on the upload step.
+    if (rawSrc) URL.revokeObjectURL(rawSrc)
+    if (previewUrl) URL.revokeObjectURL(previewUrl)
+    setRawSrc(null)
     setCroppedBlob(null)
     setPreviewUrl(null)
+
+    // Without this, re-picking the SAME file fires no change event.
+    if (fileRef.current) fileRef.current.value = ''
+
     setStep(1)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }

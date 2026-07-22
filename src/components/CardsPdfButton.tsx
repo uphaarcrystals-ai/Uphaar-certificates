@@ -6,7 +6,8 @@ import {
   inlineImageMap,
   rasteriseCards,
   savePdf,
-  printPdf,
+  buildPrintUrl,
+  openPrintDialog,
 } from '@/lib/cards-pdf'
 
 export type PdfItem = {
@@ -15,7 +16,7 @@ export type PdfItem = {
   qrDataUrl?: string | null
 }
 
-type Cache = { key: string; images: string[] }
+type Cache = { key: string; images: string[]; printUrl: string }
 
 /**
  * Download and Print both produce the same PDF; printing the generated file
@@ -40,7 +41,7 @@ export function CardsPdfActions({
 }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const cacheRef = useRef<Cache | null>(null)
-  const runningRef = useRef<Promise<string[]> | null>(null)
+  const runningRef = useRef<Promise<Cache> | null>(null)
 
   const [busy, setBusy] = useState<'print' | 'download' | null>(null)
   const [done, setDone] = useState(0)
@@ -76,8 +77,13 @@ export function CardsPdfActions({
     }
   }, [key, items])
 
-  const rasterise = useCallback(async (): Promise<string[]> => {
-    if (cacheRef.current?.key === key) return cacheRef.current.images
+  /**
+   * Rasterises the cards AND assembles the print file, caching both. Assembly
+   * is a real cost at 10+ cards, so doing it here rather than on click is what
+   * makes Print feel instant.
+   */
+  const prepare = useCallback(async (): Promise<Cache> => {
+    if (cacheRef.current?.key === key) return cacheRef.current
     if (runningRef.current) return runningRef.current
 
     const job = (async () => {
@@ -85,8 +91,13 @@ export function CardsPdfActions({
         hostRef.current?.querySelectorAll<HTMLElement>('[data-pdf-card]') ?? []
       )
       const images = await rasteriseCards(nodes, (n) => setDone(n))
-      cacheRef.current = { key, images }
-      return images
+      const printUrl = buildPrintUrl(images)
+
+      // Release the previous run's blob before replacing it.
+      if (cacheRef.current) URL.revokeObjectURL(cacheRef.current.printUrl)
+      const next = { key, images, printUrl }
+      cacheRef.current = next
+      return next
     })()
 
     runningRef.current = job
@@ -96,6 +107,14 @@ export function CardsPdfActions({
       runningRef.current = null
     }
   }, [key])
+
+  // Drop the blob when the component goes away.
+  useEffect(
+    () => () => {
+      if (cacheRef.current) URL.revokeObjectURL(cacheRef.current.printUrl)
+    },
+    []
+  )
 
   // Pre-render ahead of the click, once the browser is idle.
   useEffect(() => {
@@ -109,7 +128,7 @@ export function CardsPdfActions({
 
     function start() {
       if (cancelled) return
-      rasterise()
+      prepare()
         .then(() => !cancelled && setReady(true))
         .catch(() => {
           /* surfaced on click instead */
@@ -121,15 +140,15 @@ export function CardsPdfActions({
       cancelled = true
       window.cancelIdleCallback?.(idle as number)
     }
-  }, [key, inlined, total, disabled, rasterise])
+  }, [key, inlined, total, disabled, prepare])
 
   async function run(mode: 'print' | 'download') {
     setBusy(mode)
     setError(null)
     try {
-      const images = await rasterise()
-      if (mode === 'download') savePdf(images, filename)
-      else printPdf(images)
+      const cache = await prepare()
+      if (mode === 'download') savePdf(cache.images, filename)
+      else openPrintDialog(cache.printUrl)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not build the PDF')
     } finally {

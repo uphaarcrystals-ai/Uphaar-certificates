@@ -68,6 +68,12 @@ export async function inlineImageMap(urls: (string | null | undefined)[]) {
 /**
  * Rasterises each card node to a PNG data URL.
  *
+ * PNG, not JPEG. The card is mostly flat fills, thin rules and text, which PNG
+ * compresses far better than JPEG can: measured at 1700 px, one card is ~138 KB
+ * as PNG against ~480 KB as JPEG q0.92. The security-weave widens that gap
+ * rather than closing it, because the fine diagonal lines are exactly what JPEG
+ * spends bits on.
+ *
  * `skipFonts` is safe here — the card uses only Georgia / system-ui / monospace,
  * so there is nothing to embed, and skipping it avoids walking every stylesheet
  * and attempting font downloads per card. `cacheBust` is deliberately NOT set:
@@ -113,7 +119,9 @@ export function assemblePdf(images: string[]) {
     unit: 'mm',
     format: 'a4',
     orientation: 'portrait',
-    compress: true,
+    // The PNG payload is already deflate-compressed. Running zlib over the
+    // whole document again costs real time and saves essentially nothing.
+    compress: false,
   })
 
   images.forEach((img, i) => {
@@ -136,18 +144,27 @@ export function savePdf(images: string[], filename: string) {
 }
 
 /**
- * Sends the generated PDF to the printer instead of printing the page's HTML,
- * which is what keeps the 85 × 55 mm layout intact.
+ * Builds the print-ready file and returns a blob URL for it.
  *
- * `autoPrint()` writes an OpenAction into the file so the viewer in the hidden
- * iframe raises the print dialog on load. The iframe must stay in the layout —
- * `display: none` stops the viewer rendering at all.
+ * Assembling the pages is not free, so callers do this in the background and
+ * hand the finished URL to `openPrintDialog` on click.
+ *
+ * `autoPrint()` writes an OpenAction into the file, which is what makes the
+ * viewer raise the print dialog by itself.
  */
-export function printPdf(images: string[]) {
+export function buildPrintUrl(images: string[]) {
   const pdf = assemblePdf(images)
   pdf.autoPrint()
+  return URL.createObjectURL(pdf.output('blob'))
+}
 
-  const url = URL.createObjectURL(pdf.output('blob'))
+/**
+ * Points a hidden iframe at an already-built PDF, which prints the generated
+ * file rather than the page's HTML — that is what keeps the 85 × 55 mm layout
+ * intact. The iframe must stay in the layout; `display: none` stops the PDF
+ * viewer rendering at all.
+ */
+export function openPrintDialog(url: string) {
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText =
@@ -155,10 +172,12 @@ export function printPdf(images: string[]) {
   frame.src = url
   document.body.appendChild(frame)
 
-  // The print dialog is modal and reports nothing back, so the blob is held
-  // well past any realistic interaction with it.
-  window.setTimeout(() => {
-    URL.revokeObjectURL(url)
-    frame.remove()
-  }, 120_000)
+  // The dialog is modal and reports nothing back, so the frame is left in
+  // place well past any realistic interaction with it.
+  window.setTimeout(() => frame.remove(), 120_000)
+}
+
+/** Convenience path for callers with no pre-built URL. */
+export function printPdf(images: string[]) {
+  openPrintDialog(buildPrintUrl(images))
 }

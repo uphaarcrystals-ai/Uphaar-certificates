@@ -119,14 +119,6 @@ function Authentic({ result }: { result: Result }) {
             <dt className="w-32 shrink-0 text-ink/55">Report No.</dt>
             <dd className="font-mono font-medium">{result.report_no}</dd>
           </div>
-          {result.issued_on && (
-            <div className="flex gap-4 px-5 py-3 text-sm">
-              <dt className="w-32 shrink-0 text-ink/55">Issued on</dt>
-              <dd className="font-medium">
-                {new Date(result.issued_on).toLocaleDateString('en-GB')}
-              </dd>
-            </div>
-          )}
         </dl>
 
         <p className="border-t border-line px-5 py-4 text-xs leading-relaxed text-ink/50">

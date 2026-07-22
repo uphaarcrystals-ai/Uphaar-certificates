@@ -9,8 +9,29 @@ import { PrintCartLink } from '@/components/PrintCartLink'
 const NAV = [
   { href: '/admin', label: 'Dashboard' },
   { href: '/admin/new', label: 'New certificate' },
-  { href: '/admin/crystals', label: 'Crystal library' },
 ]
+
+/** Reference data, edited rarely — an icon by Sign out rather than a nav slot. */
+function CrystalLibraryLink({ className = '' }: { className?: string }) {
+  return (
+    <Link
+      href="/admin/crystals"
+      title="Crystal library"
+      aria-label="Crystal library"
+      className={`flex h-9 w-9 items-center justify-center rounded-md border border-line text-ink/55 transition hover:border-gold hover:bg-paper hover:text-ink ${className}`}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M12 3 4 9l8 12 8-12-8-6Z"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <path d="M4 9h16M12 3 9 9l3 12M12 3l3 6-3 12" stroke="currentColor" strokeWidth="1.1" />
+      </svg>
+    </Link>
+  )
+}
 
 export default async function AdminLayout({
   children,
@@ -43,7 +64,10 @@ export default async function AdminLayout({
             <PrintCartLink />
           </nav>
 
-          <SignOutButton />
+          <div className="flex items-center gap-2">
+            <CrystalLibraryLink className="hidden sm:flex" />
+            <SignOutButton />
+          </div>
         </div>
 
         <nav className="flex items-center gap-1 border-t border-line px-4 py-2 sm:hidden">
@@ -57,6 +81,7 @@ export default async function AdminLayout({
             </Link>
           ))}
           <PrintCartLink className="!px-2.5 !py-1.5 !text-xs" />
+          <CrystalLibraryLink className="ml-auto !h-8 !w-8" />
         </nav>
       </header>
 
