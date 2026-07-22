@@ -1,0 +1,14 @@
+[build]
+  command = "npm run build"
+  # The Next.js Runtime reads the build output from .next and turns the
+  # server-rendered routes into Netlify Functions itself.
+  publish = ".next"
+
+[build.environment]
+  # next@16 requires >= 20.9.0 (see its package.json "engines").
+  NODE_VERSION = "22"
+
+# Netlify auto-detects Next.js and applies this, but declaring it keeps the
+# deploy reproducible instead of depending on detection.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
