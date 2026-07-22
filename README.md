@@ -10,6 +10,7 @@ Next.js 16 (App Router) · Supabase · Vercel.
 policies, the verification RPCs, the `gems` storage bucket, and seeds 20 common
 crystals with their real R.I. / S.G. / hardness values.
 
+
 **2. Environment** — copy `.env.local.example` to `.env.local` and fill in:
 
 | Variable | Where to find it |
