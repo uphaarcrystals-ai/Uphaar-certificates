@@ -7,6 +7,7 @@ import { createBatch, listCrystals, uploadGemImage, uploadShopLogo } from '@/app
 import { CrystalCombobox } from '@/components/CrystalCombobox'
 import { ImageCropper } from '@/components/ImageCropper'
 import { CertificateCard } from '@/components/CertificateCard'
+import { compressLogo } from '@/lib/compress-image'
 import { COMMENT_TYPES, SHAPE_CUTS, type Crystal } from '@/lib/types'
 
 type Form = {
@@ -116,11 +117,13 @@ export default function NewCertificatePage() {
     form.identification ||
     [form.comment_type, form.crystal_name].filter(Boolean).join(' ')
 
-  function onShopLogoFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onShopLogoFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
-    setShopLogoFile(file)
-    setShopLogoPreviewUrl(URL.createObjectURL(file))
+    // Compress on pick, not on upload, so the preview is what actually ships.
+    const slim = await compressLogo(file).catch(() => file)
+    setShopLogoFile(slim)
+    setShopLogoPreviewUrl(URL.createObjectURL(slim))
   }
 
   async function generate() {

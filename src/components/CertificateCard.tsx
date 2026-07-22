@@ -50,9 +50,9 @@ export function CertificateCard({
    */
   const t =
     rows.length <= 10
-      ? { value: 21, label: 19, gap: 2, lead: 1.18 }
+      ? { value: 21, label: 19, gap: 1, lead: 1.16 }
       : rows.length <= 12
-        ? { value: 18, label: 16.5, gap: 1.5, lead: 1.15 }
+        ? { value: 18, label: 16.5, gap: 1, lead: 1.13 }
         : { value: 16, label: 15, gap: 1, lead: 1.12 }
 
   return (
@@ -85,7 +85,7 @@ export function CertificateCard({
           <Logo size={52} className="text-gold" />
           <div>
             <div className="font-display text-[34px] leading-none tracking-[0.18em]">R.G.S.T</div>
-            <div className="mt-1.5 text-[12px] tracking-[0.28em] text-gold-soft">
+            <div className="mt-1.5 text-[12px] font-bold tracking-[0.28em] text-white">
               REAL GEM STONE TESTING LAB
             </div>
           </div>
@@ -105,10 +105,10 @@ export function CertificateCard({
 
           <div className="my-1 self-stretch w-px bg-gold/25" />
           <div className="pl-2 text-right">
-            <div className="font-display text-[16px] leading-snug tracking-[0.14em] text-gold">
+            <div className="font-display text-[16px] font-bold leading-snug tracking-[0.14em] text-gold">
               CERTIFICATE OF<br />AUTHENTICITY
             </div>
-            <div className="mt-2 text-[10px] tracking-[0.2em] text-white/45">realgemstestinglab.in</div>
+            <div className="mt-2 text-[10px] font-bold tracking-[0.2em] text-white/70">realgemstestinglab.in</div>
           </div>
         </div>
 
@@ -224,10 +224,9 @@ export function CertificateCard({
 
         {/* ── Footer ── */}
         <div className="relative z-10 px-8 pb-3 pt-1">
-          <p className="text-[11px] leading-snug text-ink/45" style={{ maxWidth: 620 }}>
-            This report refers only to the item described above at the time of examination.
-            This is not an appraisal of value. Terms &amp; conditions apply.
-            Verify authenticity online at realgemstestinglab.in
+          <p className="text-[12px] leading-snug text-ink/55" style={{ maxWidth: 620 }}>
+            For terms &amp; conditions please visit
+            www.realgemstestinglab.in/termsandcondition
           </p>
         </div>
       </div>

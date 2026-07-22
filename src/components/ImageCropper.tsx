@@ -33,8 +33,10 @@ async function cropToBlob(src: string, area: Area): Promise<Blob> {
     OUTPUT
   )
 
+  // 0.82 is visually indistinguishable from 0.92 on a 600 px gem photo but
+  // roughly halves the file, and this image is stored once per product.
   return new Promise((resolve) =>
-    canvas.toBlob((b) => resolve(b!), 'image/jpeg', 0.92)
+    canvas.toBlob((b) => resolve(b!), 'image/jpeg', 0.82)
   )
 }
 

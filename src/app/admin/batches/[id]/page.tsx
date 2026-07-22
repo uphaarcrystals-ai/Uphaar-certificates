@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { resolveSiteUrl } from '@/lib/site-url'
 import { BatchView } from './BatchView'
 import type { Batch, Certificate } from '@/lib/types'
 
@@ -36,7 +37,7 @@ export default async function BatchPage({
       <BatchView
         batch={batch as Batch}
         certificates={(certificates ?? []) as Certificate[]}
-        siteUrl={process.env.NEXT_PUBLIC_SITE_URL || 'https://realgemstestinglab.in'}
+        siteUrl={resolveSiteUrl(process.env.NEXT_PUBLIC_SITE_URL)}
       />
     </div>
   )

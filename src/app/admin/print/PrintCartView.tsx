@@ -7,6 +7,7 @@ import { getPrintCartData } from '@/app/admin/actions'
 import { CertificateCard } from '@/components/CertificateCard'
 import { CardsPdfActions } from '@/components/CardsPdfButton'
 import { CARDS_PER_SHEET } from '@/lib/cards-pdf'
+import { isUnsafeForPrint } from '@/lib/site-url'
 import { usePrintCart } from '@/lib/print-cart'
 import type { Batch, Certificate } from '@/lib/types'
 
@@ -19,6 +20,7 @@ export function PrintCartView({ siteUrl }: { siteUrl: string }) {
   const [rows, setRows] = useState<CartRow[] | null>(null)
   const [qrs, setQrs] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
+  const [ackUnsafe, setAckUnsafe] = useState(false)
 
   // Fetch card data whenever the cart contents change.
   useEffect(() => {
@@ -77,6 +79,11 @@ export function PrintCartView({ siteUrl }: { siteUrl: string }) {
   const pageCount = Math.ceil((rows?.length ?? 0) / PER_PAGE)
   const qrsReady = rows !== null && Object.keys(qrs).length >= rows.length
 
+  // A QR printed onto a card is permanent. If the origin is a dev server the
+  // whole run of stock is wasted, so printing is gated behind an explicit
+  // acknowledgement rather than a warning that can be scrolled past.
+  const unsafeOrigin = isUnsafeForPrint(siteUrl)
+
   if (ids === null || rows === null) {
     return <p className="no-print mt-8 text-sm text-ink/50">Loading print cart…</p>
   }
@@ -87,6 +94,28 @@ export function PrintCartView({ siteUrl }: { siteUrl: string }) {
 
   return (
     <div>
+      {unsafeOrigin && rows.length > 0 && (
+        <div className="no-print mt-4 rounded-xl border border-red-300 bg-red-50 p-4">
+          <p className="text-sm font-medium text-red-800">
+            QR codes would point at <code className="font-mono">{siteUrl}</code>
+          </p>
+          <p className="mt-1 text-sm text-red-800/80">
+            That is not a public address, so every card printed now would scan
+            to a dead link — and a printed card cannot be corrected. Set{' '}
+            <code className="font-mono">NEXT_PUBLIC_SITE_URL</code> to
+            https://www.realgemstestinglab.in and restart, then reload this page.
+          </p>
+          <label className="mt-3 flex items-center gap-2 text-sm text-red-800">
+            <input
+              type="checkbox"
+              checked={ackUnsafe}
+              onChange={(e) => setAckUnsafe(e.target.checked)}
+            />
+            I am only testing — do not use these cards
+          </label>
+        </div>
+      )}
+
       {/* ── Header ── */}
       <div className="no-print flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -107,7 +136,7 @@ export function PrintCartView({ siteUrl }: { siteUrl: string }) {
               Empty cart
             </button>
             <CardsPdfActions
-              disabled={!qrsReady}
+              disabled={!qrsReady || (unsafeOrigin && !ackUnsafe)}
               filename={`rgst-cards-${new Date().toISOString().slice(0, 10)}.pdf`}
               items={rows.map((c) => ({
                 id: c.id,
